@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pickleball Watch</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      /* URLバーが出ている状態でも下が切れないよう少し抑えめに確保 */
+      height: 100vh;
+      max-height: 100dvh;
+      width: 100%;
+      padding: 2px;
+      gap: 3px;
+    }
+
+    /* スコアボタン（ハイコントラスト配色・余白最小化） */
+    .score-btn {
+      flex: 1;
+      background-color: #000;
+      border: 3px solid #333;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 8px;
+      gap: 4px;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    .opp-area { border-color: #ff453a; }
+    .my-area  { border-color: #30d158; }
+    .serving  {
+      border-color: #ffd60a;
+      border-width: 4px;
+      background-color: #1c1a00;
+    }
+
+    .flash-score { animation: flashWhite 0.18s ease-out; }
+    .flash-sideout { animation: flashYellow 0.35s ease-out; }
+    @keyframes flashWhite {
+      0% { filter: brightness(2.5); }
+      100% { filter: brightness(1); }
+    }
+    @keyframes flashYellow {
+      0% { background-color: #ffd60a; color: #000; }
+      100% {}
+    }
+
+    .info-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+    .label {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      line-height: 1;
+    }
+    .opp-area .label { color: #ff6961; }
+    .my-area  .label { color: #32d74b; }
+    .serving  .label { color: #ffd60a; }
+
+    /* 2マスコート配置図 */
+    .court-pos {
+      display: flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: #1c1c1e;
+      border: 1.5px solid #48484a;
+      width: 100%;
+      max-width: 120px;
+    }
+    .court-pos.can-toggle { border: 1.5px dashed #ffd60a; }
+    .court-cell {
+      flex: 1;
+      min-width: 0;
+      height: 26px;
+      padding: 0 2px;
+      border-radius: 5px;
+      background: #2c2c2e;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .court-cell.active-server { background: #ffd60a; color: #000; }
+
+    .score-num {
+      font-size: 52px;
+      font-weight: 900;
+      line-height: 0.9;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      min-width: 1ch;
+      text-align: right;
+      color: #fff;
+    }
+
+    /* 中央バー（Watch向け固定高で押しやすく） */
+    .center-bar {
+      height: 44px;
+      min-height: 42px;
+      background: #141414;
+      border: 1px solid #333;
+      border-radius: 10px;
+      padding: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .pre-bar {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      gap: 3px;
+    }
+    .big-toggle-btn {
+      flex: 1;
+      height: 100%;
+      background: #2c2c2e;
+      color: #ffd60a;
+      border: 1.5px dashed #ffd60a;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    .hist-entry-btn {
+      width: 48px;
+      height: 100%;
+      background: #1c1c1e;
+      color: #fff;
+      border: 1.5px solid #48484a;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .play-bar {
+      display: none;
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+    }
+    .call-display {
+      flex: 1;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 900;
+      color: #ffd60a;
+      letter-spacing: 0.5px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .mini-btn {
+      background: #2c2c2e;
+      color: #fff;
+      border: 1px solid #48484a;
+      border-radius: 8px;
+      height: 100%;
+      width: 44px;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      flex-shrink: 0;
+    }
+    .mini-btn.confirm {
+      background: #ff453a;
+      border-color: #ff453a;
+      color: #fff;
+      font-size: 14px;
+    }
+
+    /* オーバーレイ共通 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      z-index: 10;
+      padding: 6px;
+    }
+    .overlay.show { display: flex; }
+
+    /* 履歴パネル */
+    .history-panel {
+      justify-content: flex-start;
+      align-items: stretch;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      gap: 5px;
+    }
+    .hist-header {
+      display: flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .hist-act-btn {
+      flex: 1;
+      padding: 7px 2px;
+      border-radius: 7px;
+      border: 1px solid #48484a;
+      background: #2c2c2e;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .hist-act-btn.primary { background: #0a84ff; border-color: #0a84ff; }
+    .hist-act-btn.danger { background: #4a1216; border-color: #ff453a; color: #ff6961; }
+    .hist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+    .hist-item {
+      background: #1c1c1e;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    .hist-item-head {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 900;
+      margin-bottom: 3px;
+    }
+    .hist-win { color: #32d74b; }
+    .hist-lose { color: #ff6961; }
+    .hist-rallies {
+      font-size: 11px;
+      color: #ccc;
+      line-height: 1.4;
+      word-break: break-word;
+      display: none;
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px solid #333;
+    }
+    .hist-item.open .hist-rallies { display: block; }
+    .qr-btn {
+      margin-top: 6px;
+      width: 100%;
+      padding: 7px;
+      border-radius: 7px;
+      border: none;
+      background: #ffd60a;
+      color: #000;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .copy-msg {
+      text-align: center;
+      font-size: 11px;
+      color: #ffd60a;
+      min-height: 14px;
+    }
+
+    /* QRコード表示モーダル（白背景・余白広めで標準カメラに反応しやすく） */
+    .qr-overlay {
+      background: #fff;
+      color: #000;
+      z-index: 20;
+      padding: 8px;
+      gap: 6px;
+    }
+    #qrCanvas {
+      width: min(86vw, 72vh);
+      height: min(86vw, 72vh);
+      image-rendering: pixelated;
+    }
+    .qr-title {
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+    }
+    .qr-close-btn {
+      width: 60vw;
+      padding: 7px;
+      border-radius: 8px;
+      border: none;
+      background: #000;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 相手（上） -->
+    <div id="oppArea" class="score-btn opp-area" onclick="winRally('opp')">
+      <div class="info-col">
+        <span class="label">OPP</span>
+        <div class="court-pos" id="oppCourtPos">
+          <div class="court-cell" id="oppCellL">A</div>
+          <div class="court-cell" id="oppCellR">B</div>
+        </div>
+      </div>
+      <div class="score-num" id="oppScore">0</div>
+    </div>
+
+    <!-- 中央バー -->
+    <div class="center-bar">
+      <div class="pre-bar" id="preBar">
+        <button type="button" class="big-toggle-btn" id="orderBtn" onclick="toggleFirstServer()">先攻</button>
+        <button type="button" class="big-toggle-btn" id="targetBtn" onclick="toggleTargetScore()">11点</button>
+        <button type="button" class="hist-entry-btn" onclick="openHistory()">履歴</button>
+      </div>
+      <div class="play-bar" id="playBar">
+        <button type="button" class="mini-btn" onclick="undo()">↩</button>
+        <div class="call-display" id="callText">0-0-2</div>
+        <button type="button" class="mini-btn" id="resetBtn" onclick="handleResetTap()">↻</button>
+      </div>
+    </div>
+
+    <!-- 自分（下） -->
+    <div id="myArea" class="score-btn my-area serving" onclick="winRally('my')">
+      <div class="info-col">
+        <span class="label">YOU</span>
+        <div class="court-pos can-toggle" id="myCourtPos" onclick="toggleMyStartPos(event)">
+          <div class="court-cell" id="myCellL">P</div>
+          <div class="court-cell active-server" id="myCellR">YOU</div>
+        </div>
+      </div>
+      <div class="score-num" id="myScore">0</div>
+    </div>
+  </div>
+
+  <!-- 試合終了 -->
+  <div id="winOverlay" class="overlay">
+    <div id="winnerText" style="font-size: 28px; font-weight: 900; color: #ffd60a;">WIN!</div>
+    <div id="finalScore" style="font-size: 42px; font-weight: 900;">11 - 9</div>
+    <div style="display: flex; gap: 6px; width: 92vw;">
+      <button type="button" class="mini-btn" style="flex: 2; height: 42px; width: auto; background: #0a84ff; border-color: #0a84ff; font-size: 16px;" onclick="doReset()">NEW GAME</button>
+      <button type="button" class="mini-btn" style="flex: 1; height: 42px; width: auto; font-size: 15px;" onclick="openHistory()">履歴</button>
+    </div>
+  </div>
+
+  <!-- 履歴オーバーレイ -->
+  <div id="historyOverlay" class="overlay history-panel">
+    <div class="hist-header">
+      <button type="button" class="hist-act-btn" onclick="closeHistory()">閉じる</button>
+      <button type="button" class="hist-act-btn primary" onclick="copyCSV()">CSV</button>
+      <button type="button" class="hist-act-btn" onclick="copyJSON()">JSON</button>
+      <button type="button" class="hist-act-btn danger" onclick="clearMatchLogs()">全消去</button>
+    </div>
+    <div class="copy-msg" id="copyMsg"></div>
+    <div class="hist-list" id="histList"></div>
+  </div>
+
+  <!-- QRコードオーバーレイ -->
+  <div id="qrOverlay" class="overlay qr-overlay" onclick="closeQR()">
+    <div class="qr-title" id="qrTitle">iPhone標準カメラで読み取り</div>
+    <canvas id="qrCanvas"></canvas>
+    <button type="button" class="qr-close-btn" onclick="closeQR()">閉じる</button>
+  </div>
+
+  <script>
+    /* ========================================================================
+       最小構成のオフラインQRコード生成（Byteモード / EC Level L / 外部依存なし）
+       ======================================================================== */
+    const QRGen = (function() {
+      const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        EXP[i] = x; LOG[x] = i;
+        x <<= 1; if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+      function gmul(a, b) { return (a && b) ? EXP[LOG[a] + LOG[b]] : 0; }
+      function rsGen(deg) {
+        let p = [1];
+        for (let i = 0; i < deg; i++) {
+          const np = new Array(p.length + 1).fill(0);
+          for (let j = 0; j < p.length; j++) {
+            np[j] ^= p[j];
+            np[j + 1] ^= gmul(p[j], EXP[i]);
+          }
+          p = np;
+        }
+        return p;
+      }
+      function rsEncode(data, ecLen) {
+        const gen = rsGen(ecLen);
+        const buf = new Uint8Array(data.length + ecLen);
+        buf.set(data);
+        for (let i = 0; i < data.length; i++) {
+          const c = buf[i];
+          if (c) for (let j = 0; j < gen.length; j++) buf[i + j] ^= gmul(gen[j], c);
+        }
+        return buf.slice(data.length);
+      }
+      const SPECS = [
+        null,
+        [1, 26, 7, 1, []],
+        [2, 44, 10, 1, [6, 18]],
+        [3, 70, 15, 1, [6, 22]],
+        [4, 100, 20, 1, [6, 26]],
+        [5, 134, 26, 1, [6, 30]],
+        [6, 172, 18, 2, [6, 34]],
+        [7, 196, 20, 2, [6, 22, 38]],
+        [8, 242, 24, 2, [6, 24, 42]],
+        [9, 292, 30, 2, [6, 26, 46]],
+        [10, 346, 18, 4, [6, 28, 50]],
+        [11, 404, 20, 4, [6, 30, 54]],
+        [12, 466, 24, 4, [6, 32, 58]],
+        [13, 532, 26, 4, [6, 34, 62]],
+        [14, 581, 30, 4, [6, 26, 46, 66]]
+      ];
+      function encode(text) {
+        const bytes = new TextEncoder().encode(text);
+        let ver = 1;
+        while (ver < SPECS.length) {
+          const s = SPECS[ver];
+          const dataCap = s[1] - s[2] * s[3];
+          const hdrBits = ver < 10 ? 12 : 20;
+          if (Math.ceil((hdrBits + bytes.length * 8) / 8) <= dataCap) break;
+          ver++;
+        }
+        if (ver >= SPECS.length) throw new Error('データ量が大きすぎます');
+        const [, totalCW, ecPerBlk, blocks, align] = SPECS[ver];
+        const dataCW = totalCW - ecPerBlk * blocks;
+        const bits = [];
+        const push = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >> i) & 1); };
+        push(4, 4);
+        push(bytes.length, ver < 10 ? 8 : 16);
+        bytes.forEach(b => push(b, 8));
+        for (let i = 0; i < 4 && bits.length < dataCW * 8; i++) bits.push(0);
+        while (bits.length % 8) bits.push(0);
+        const data = new Uint8Array(dataCW);
+        for (let i = 0; i < bits.length / 8; i++) {
+          let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i * 8 + j];
+          data[i] = v;
+        }
+        let pad = 0xec;
+        for (let i = bits.length / 8; i < dataCW; i++) { data[i] = pad; pad = pad === 0xec ? 0x11 : 0xec; }
+        const baseLen = Math.floor(dataCW / blocks), extra = dataCW % blocks;
+        const dBlks = [], eBlks = [];
+        let off = 0;
+        for (let b = 0; b < blocks; b++) {
+          const len = baseLen + (b >= blocks - extra ? 1 : 0);
+          const blk = data.slice(off, off + len); off += len;
+          dBlks.push(blk); eBlks.push(rsEncode(blk, ecPerBlk));
+        }
+        const cw = [];
+        for (let i = 0; i < baseLen + 1; i++) for (let b = 0; b < blocks; b++) if (i < dBlks[b].length) cw.push(dBlks[b][i]);
+        for (let i = 0; i < ecPerBlk; i++) for (let b = 0; b < blocks; b++) cw.push(eBlks[b][i]);
+
+        const size = ver * 4 + 17;
+        const mod = Array.from({ length: size }, () => new Int8Array(size));
+        const res = Array.from({ length: size }, () => new Uint8Array(size));
+        const set = (r, c, v) => { mod[r][c] = v ? 1 : 0; res[r][c] = 1; };
+        const finder = (r, c) => {
+          for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+            const inB = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const on = inB && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+            set(rr, cc, on);
+          }
+        };
+        finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+        for (let i = 8; i < size - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+        set(size - 8, 8, 1);
+        for (const r of align) for (const c of align) {
+          if (res[r][c]) continue;
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++)
+            set(r + dr, c + dc, Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0));
+        }
+        for (let i = 0; i < 9; i++) { if (!res[8][i]) res[8][i] = 1; if (!res[i][8]) res[i][8] = 1; }
+        for (let i = 0; i < 8; i++) { res[8][size - 1 - i] = 1; res[size - 1 - i][8] = 1; }
+        const bitStream = [];
+        cw.forEach(b => { for (let i = 7; i >= 0; i--) bitStream.push((b >> i) & 1); });
+        let bi = 0, up = true;
+        for (let col = size - 1; col > 0; col -= 2) {
+          if (col === 6) col--;
+          for (let i = 0; i < size; i++) {
+            const r = up ? size - 1 - i : i;
+            for (let dc = 0; dc < 2; dc++) {
+              const c = col - dc;
+              if (res[r][c]) continue;
+              const bit = bi < bitStream.length ? bitStream[bi++] : 0;
+              mod[r][c] = bit ^ (((r + c) % 2 === 0) ? 1 : 0);
+            }
+          }
+          up = !up;
+        }
+        const fmt = 0x77c4;
+        const fbit = i => (fmt >> i) & 1;
+        for (let i = 0; i < 6; i++) mod[8][i] = fbit(14 - i);
+        mod[8][7] = fbit(8); mod[8][8] = fbit(7); mod[7][8] = fbit(6);
+        for (let i = 0; i < 6; i++) mod[5 - i][8] = fbit(5 - i);
+        for (let i = 0; i < 7; i++) mod[size - 1 - i][8] = fbit(14 - i);
+        for (let i = 0; i < 8; i++) mod[8][size - 8 + i] = fbit(7 - i);
+        return { size, mod };
+      }
+      function draw(canvas, text) {
+        const { size, mod } = encode(text);
+        const quiet = 4;
+        const scale = 6;
+        canvas.width = (size + quiet * 2) * scale;
+        canvas.height = (size + quiet * 2) * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#000';
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (mod[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+          }
+        }
+      }
+      return { draw };
+    })();
+
+    /* ========================================================================
+       ピックルボール・スコアアプリ本体
+       ======================================================================== */
+    const INITIAL_STATE = {
+      myScore: 0,
+      oppScore: 0,
+      serverSide: 'my',
+      serverNumber: 2,
+      serverPos: 'R',
+      myStartPos: 'R',
+      targetScore: 11,
+      isGameOver: false,
+      winner: null,
+      matchSaved: false
+    };
+
+    let state = JSON.parse(localStorage.getItem('pb_watch_state')) || { ...INITIAL_STATE };
+    if (!state.serverPos) state.serverPos = 'R';
+    if (!state.targetScore) state.targetScore = 11;
+
+    let history = JSON.parse(localStorage.getItem('pb_watch_history')) || [];
+    let currentRallies = JSON.parse(localStorage.getItem('pb_watch_rallies')) || [];
+    let matchLogs = JSON.parse(localStorage.getItem('pb_watch_match_logs')) || [];
+
+    let resetConfirmTimer = null;
+
+    let ignoreTapsUntil = 0;
+    function isTapBlocked() {
+      return Date.now() < ignoreTapsUntil;
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        ignoreTapsUntil = Date.now() + 400;
+      }
+    });
+
+    function save() {
+      localStorage.setItem('pb_watch_state', JSON.stringify(state));
+      localStorage.setItem('pb_watch_history', JSON.stringify(history));
+      localStorage.setItem('pb_watch_rallies', JSON.stringify(currentRallies));
+      localStorage.setItem('pb_watch_match_logs', JSON.stringify(matchLogs));
+    }
+
+    function isPreGame() {
+      return history.length === 0 && state.myScore === 0 && state.oppScore === 0;
+    }
+
+    function formatNow() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function triggerFlash(type) {
+      const target = state.serverSide === 'my'
+        ? document.getElementById('myArea')
+        : document.getElementById('oppArea');
+      const cls = type === 'sideout' ? 'flash-sideout' : 'flash-score';
+      target.classList.remove('flash-score', 'flash-sideout');
+      void target.offsetWidth;
+      target.classList.add(cls);
+    }
+
+    function toggleFirstServer() {
+      if (!isPreGame()) return;
+      state.serverSide = state.serverSide === 'my' ? 'opp' : 'my';
+      state.serverPos = 'R';
+      save(); render(); triggerFlash('sideout');
+    }
+
+    function toggleTargetScore() {
+      if (!isPreGame()) return;
+      state.targetScore = state.targetScore === 11 ? 15 : 11;
+      save(); render();
+    }
+
+    function toggleMyStartPos(event) {
+      if (!isPreGame()) return;
+      event.stopPropagation();
+      state.myStartPos = state.myStartPos === 'R' ? 'L' : 'R';
+      save(); render();
+    }
+
+    function flipPos(pos) { return pos === 'R' ? 'L' : 'R'; }
+
+    function winRally(winner) {
+      if (isTapBlocked() || state.isGameOver) return;
+      history.push({ ...state });
+
+      const prevServerSide = state.serverSide;
+      const prevServerNum = state.serverNumber;
+      let eventType = '';
+
+      if (winner === state.serverSide) {
+        if (winner === 'my') state.myScore++;
+        else state.oppScore++;
+        state.serverPos = flipPos(state.serverPos);
+        eventType = 'POINT';
+        checkGameOver(); render(); triggerFlash('score');
+      } else {
+        if (state.serverNumber === 1) {
+          state.serverNumber = 2;
+          state.serverPos = flipPos(state.serverPos);
+          eventType = 'S2';
+          render(); triggerFlash('score');
+        } else {
+          state.serverSide = state.serverSide === 'my' ? 'opp' : 'my';
+          state.serverNumber = 1;
+          state.serverPos = 'R';
+          eventType = 'SIDEOUT';
+          render(); triggerFlash('sideout');
+        }
+      }
+
+      currentRallies.push({
+        rally: currentRallies.length + 1,
+        serverSide: prevServerSide === 'my' ? 'YOU' : 'OPP',
+        serverNum: prevServerNum,
+        winner: winner === 'my' ? 'YOU' : 'OPP',
+        event: eventType,
+        myScore: state.myScore,
+        oppScore: state.oppScore
+      });
+
+      if (state.isGameOver && !state.matchSaved) saveCompletedMatch();
+      save();
+    }
+
+    function saveCompletedMatch() {
+      state.matchSaved = true;
+      matchLogs.unshift({
+        id: Date.now(),
+        date: formatNow(),
+        target: state.targetScore,
+        winner: state.winner === 'my' ? 'WIN' : 'LOSE',
+        myScore: state.myScore,
+        oppScore: state.oppScore,
+        rallies: [...currentRallies]
+      });
+    }
+
+    function checkGameOver() {
+      const { myScore: my, oppScore: opp, targetScore: target } = state;
+      if ((my >= target || opp >= target) && Math.abs(my - opp) >= 2) {
+        state.isGameOver = true;
+        state.winner = my > opp ? 'my' : 'opp';
+      }
+    }
+
+    function undo() {
+      if (history.length === 0) return;
+      state = history.pop();
+      currentRallies.pop();
+      save(); render();
+    }
+
+    function handleResetTap() {
+      const btn = document.getElementById('resetBtn');
+      if (btn.classList.contains('confirm')) {
+        doReset();
+        btn.classList.remove('confirm');
+        btn.textContent = '↻';
+        clearTimeout(resetConfirmTimer);
+      } else {
+        btn.classList.add('confirm');
+        btn.textContent = '消?';
+        resetConfirmTimer = setTimeout(() => {
+          btn.classList.remove('confirm');
+          btn.textContent = '↻';
+        }, 2500);
+      }
+    }
+
+    function doReset() {
+      history = [];
+      currentRallies = [];
+      state = {
+        ...INITIAL_STATE,
+        myStartPos: state.myStartPos,
+        targetScore: state.targetScore
+      };
+      save(); render();
+    }
+
+    /* 履歴画面・URL形式QR出力 */
+    function openHistory() {
+      renderHistoryList();
+      document.getElementById('copyMsg').textContent = '';
+      document.getElementById('historyOverlay').classList.add('show');
+    }
+
+    function closeHistory() {
+      document.getElementById('historyOverlay').classList.remove('show');
+    }
+
+    function renderHistoryList() {
+      const list = document.getElementById('histList');
+      if (matchLogs.length === 0) {
+        list.innerHTML = '<div style="text-align:center;color:#888;font-size:12px;margin-top:20px;">まだ試合記録がありません</div>';
+        return;
+      }
+      list.innerHTML = matchLogs.map((m, idx) => {
+        const cls = m.winner === 'WIN' ? 'hist-win' : 'hist-lose';
+        const lines = m.rallies.map(r => {
+          const ev = r.event === 'POINT' ? '得点' : (r.event === 'S2' ? 'S2交代' : 'SO');
+          return `#${r.rally} [${r.serverSide} S${r.serverNum}] ${ev} → ${r.myScore}-${r.oppScore}`;
+        }).join('<br>');
+        return `
+          <div class="hist-item" onclick="this.classList.toggle('open')">
+            <div class="hist-item-head">
+              <span>${m.date.slice(5)}</span>
+              <span class="${cls}">${m.winner} ${m.myScore}-${m.oppScore}</span>
+              <span style="color:#888;">(${m.target}点)</span>
+            </div>
+            <div style="font-size:10px;color:#888;">タップで詳細 / QR表示</div>
+            <div class="hist-rallies">
+              ${lines}
+              <button type="button" class="qr-btn" onclick="showMatchQR(event, ${idx})">QRコード表示（標準カメラ用）</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function showMatchQR(event, idx) {
+      event.stopPropagation();
+      const m = matchLogs[idx];
+      if (!m) return;
+
+      const evMap = { POINT: 'P', S2: '2', SIDEOUT: 'O' };
+      const rallyStr = m.rallies.map(r =>
+        `${r.serverSide === 'YOU' ? 'Y' : 'O'}${r.serverNum}${evMap[r.event] || 'P'}${r.myScore}-${r.oppScore}`
+      ).join(',');
+
+      const baseUrl = window.location.href.split('#')[0];
+      const payload = `PB|${m.id}|${m.date}|${m.target}|${m.winner}|${m.myScore}-${m.oppScore}|${rallyStr}`;
+      const qrUrl = `${baseUrl}#${encodeURIComponent(payload)}`;
+
+      try {
+        QRGen.draw(document.getElementById('qrCanvas'), qrUrl);
+        document.getElementById('qrTitle').textContent = `${m.date.slice(5)} ${m.winner} ${m.myScore}-${m.oppScore}`;
+        document.getElementById('qrOverlay').classList.add('show');
+      } catch (e) {
+        showCopyMsg('データ量が大きくQRに収まりません');
+      }
+    }
+
+    function closeQR() {
+      document.getElementById('qrOverlay').classList.remove('show');
+    }
+
+    function checkIncomingMatchHash() {
+      const hash = window.location.hash;
+      if (!hash || !hash.startsWith('#PB')) return;
+      try {
+        const raw = decodeURIComponent(hash.slice(1));
+        const parts = raw.split('|');
+        if (parts.length < 7 || parts[0] !== 'PB') return;
+
+        const id = Number(parts[1]) || Date.now();
+        const date = parts[2];
+        const target = Number(parts[3]) || 11;
+        const winner = parts[4];
+        const [myScore, oppScore] = parts[5].split('-').map(Number);
+        const evRev = { P: 'POINT', '2': 'S2', O: 'SIDEOUT' };
+
+        const rallies = parts[6] ? parts[6].split(',').map((token, i) => {
+          const sSide = token[0] === 'Y' ? 'YOU' : 'OPP';
+          const sNum = Number(token[1]) || 1;
+          const ev = evRev[token[2]] || 'POINT';
+          const [ms, os] = token.slice(3).split('-').map(Number);
+          const winSide = ev === 'POINT' ? sSide : (sSide === 'YOU' ? 'OPP' : 'YOU');
+          return {
+            rally: i + 1,
+            serverSide: sSide,
+            serverNum: sNum,
+            winner: winSide,
+            event: ev,
+            myScore: ms,
+            oppScore: os
+          };
+        }) : [];
+
+        if (!matchLogs.some(m => m.id === id)) {
+          matchLogs.unshift({ id, date, target, winner, myScore, oppScore, rallies });
+          save();
+        }
+
+        window.history.replaceState(null, '', window.location.href.split('#')[0]);
+        openHistory();
+        showCopyMsg('QRコードから試合を取り込みました！');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function showCopyMsg(msg) {
+      const el = document.getElementById('copyMsg');
+      el.textContent = msg;
+      setTimeout(() => { el.textContent = ''; }, 3000);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showCopyMsg(`${label}をコピーしました`))
+          .catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      showCopyMsg(`${label}をコピーしました`);
+    }
+
+    function copyCSV() {
+      if (matchLogs.length === 0) { showCopyMsg('記録がありません'); return; }
+      const rows = ['matchId,date,target,rally,serverSide,serverNum,winner,event,myScore,oppScore'];
+      matchLogs.forEach(m => {
+        m.rallies.forEach(r => {
+          rows.push(`${m.id},"${m.date}",${m.target},${r.rally},${r.serverSide},${r.serverNum},${r.winner},${r.event},${r.myScore},${r.oppScore}`);
+        });
+      });
+      copyText(rows.join('\n'), 'CSV');
+    }
+
+    function copyJSON() {
+      if (matchLogs.length === 0) { showCopyMsg('記録がありません'); return; }
+      copyText(JSON.stringify(matchLogs, null, 2), 'JSON');
+    }
+
+    function clearMatchLogs() {
+      if (matchLogs.length === 0) return;
+      if (confirm('保存済みの試合履歴をすべて消去しますか？')) {
+        matchLogs = []; save(); renderHistoryList();
+      }
+    }
+
+    function getMyCurrentPos() {
+      const isEven = state.myScore % 2 === 0;
+      return isEven ? state.myStartPos : flipPos(state.myStartPos);
+    }
+
+    function render() {
+      document.getElementById('myScore').textContent = state.myScore;
+      document.getElementById('oppScore').textContent = state.oppScore;
+
+      const myArea = document.getElementById('myArea');
+      const oppArea = document.getElementById('oppArea');
+      const preBar = document.getElementById('preBar');
+      const playBar = document.getElementById('playBar');
+      const callEl = document.getElementById('callText');
+      const orderBtn = document.getElementById('orderBtn');
+      const targetBtn = document.getElementById('targetBtn');
+
+      const myCourtPos = document.getElementById('myCourtPos');
+      const myCellL = document.getElementById('myCellL');
+      const myCellR = document.getElementById('myCellR');
+      const oppCellL = document.getElementById('oppCellL');
+      const oppCellR = document.getElementById('oppCellR');
+
+      const preGame = isPreGame();
+      const myPos = getMyCurrentPos();
+
+      if (preGame) {
+        preBar.style.display = 'flex';
+        playBar.style.display = 'none';
+        myCourtPos.classList.add('can-toggle');
+        orderBtn.textContent = state.serverSide === 'my' ? '先攻' : '後攻';
+        targetBtn.textContent = `${state.targetScore}点`;
+      } else {
+        preBar.style.display = 'none';
+        playBar.style.display = 'flex';
+        myCourtPos.classList.remove('can-toggle');
+      }
+
+      if (myPos === 'L') { myCellL.textContent = 'YOU'; myCellR.textContent = 'P'; }
+      else { myCellL.textContent = 'P'; myCellR.textContent = 'YOU'; }
+
+      if (state.oppScore % 2 === 0) { oppCellL.textContent = 'A'; oppCellR.textContent = 'B'; }
+      else { oppCellL.textContent = 'B'; oppCellR.textContent = 'A'; }
+
+      myCellL.classList.remove('active-server');
+      myCellR.classList.remove('active-server');
+      oppCellL.classList.remove('active-server');
+      oppCellR.classList.remove('active-server');
+
+      if (state.serverSide === 'my') {
+        myArea.classList.add('serving'); oppArea.classList.remove('serving');
+        if (state.serverPos === 'L') myCellL.classList.add('active-server');
+        else myCellR.classList.add('active-server');
+        callEl.textContent = `${state.myScore}-${state.oppScore}-${state.serverNumber}`;
+      } else {
+        oppArea.classList.add('serving'); myArea.classList.remove('serving');
+        if (state.serverPos === 'R') oppCellL.classList.add('active-server');
+        else oppCellR.classList.add('active-server');
+        callEl.textContent = `${state.oppScore}-${state.myScore}-${state.serverNumber}`;
+      }
+
+      const overlay = document.getElementById('winOverlay');
+      if (state.isGameOver) {
+        overlay.classList.add('show');
+        document.getElementById('winnerText').textContent = state.winner === 'my' ? 'WIN!' : 'LOSE';
+        document.getElementById('finalScore').textContent = `${state.myScore} - ${state.oppScore}`;
+      } else {
+        overlay.classList.remove('show');
+      }
+    }
+
+    render();
+    checkIncomingMatchHash();
+  </script>
+</body>
+</html>
